@@ -23,6 +23,25 @@ brew trust bakito/tap
 brew install --cask toolbox
 ```
 
+### Verify release artifacts (build provenance)
+
+Releases are built by GitHub Actions. Every binary and release archive gets a signed
+[SLSA build provenance](https://slsa.dev/spec/v1.0/provenance) attestation via
+[GitHub artifact attestations](https://docs.github.com/en/actions/security-for-github-actions/using-artifact-attestations).
+The attestations are listed under [Attestations](https://github.com/bakito/toolbox/attestations).
+
+Verify a downloaded archive, or the binary extracted from it, with the [GitHub CLI](https://cli.github.com):
+
+```bash
+# release archive
+gh attestation verify toolbox_<version>_linux_amd64.tar.gz --repo bakito/toolbox
+
+# extracted binary
+gh attestation verify ~/bin/toolbox --repo bakito/toolbox
+```
+
+The binaries installed via `install.sh` or Homebrew are the same attested binaries, so you can verify them too.
+
 ## Fetch tools
 
 ```text

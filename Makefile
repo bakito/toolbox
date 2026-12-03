@@ -13,10 +13,15 @@ tidy:
 test:
 	go test ./... -cover -coverprofile=coverage.out
 
-release: tb.goreleaser tb.semver tb.syft
+# Tag a new release; the release is built, attested and published by the GitHub 'Release' workflow
+release: tb.semver
 	@version=$$($(TB_SEMVER)); \
-	git tag -s $$version -m"Release $$version"
-	PATH=$(TB_LOCALBIN):$${PATH} $(TB_GORELEASER) --clean
+	git tag -s $$version -m"Release $$version" && \
+	git push origin $$version
+
+# Build and publish the release (used by the GitHub 'Release' workflow)
+ci-release: tb.goreleaser tb.syft
+	PATH=$(TB_LOCALBIN):$${PATH} $(TB_GORELEASER) release --clean
 
 test-release: tb.goreleaser tb.syft
 	PATH=$(TB_LOCALBIN):$${PATH} $(TB_GORELEASER) --skip=publish --snapshot --clean

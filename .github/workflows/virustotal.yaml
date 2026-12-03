@@ -12,21 +12,30 @@ on:
         required: false
         default: ''
 
+permissions:
+  contents: read
+
 jobs:
   scan_release:
     runs-on: ubuntu-latest
+    permissions:
+      contents: write # add the VirusTotal report to the release notes
     steps:
       - name: Get Latest Release Tag
         id: latest_release
+        env:
+          EVENT_RELEASE_TAG: ${{ github.event.release.tag_name }}
+          INPUT_RELEASE_TAG: ${{ github.event.inputs.release_tag }}
+          REPOSITORY: ${{ github.repository }}
         run: |
-          RELEASE_TAG=${{ github.event.release.tag_name }}
+          RELEASE_TAG="${EVENT_RELEASE_TAG}"
           if [ -z "$RELEASE_TAG" ]; then
-            RELEASE_TAG=${{ github.event.inputs.release_tag }}
+            RELEASE_TAG="${INPUT_RELEASE_TAG}"
           fi
           if [ -z "$RELEASE_TAG" ]; then
-            RELEASE_TAG=$(curl -s https://api.github.com/repos/${{ github.repository }}/releases/latest | jq -r '.tag_name')
+            RELEASE_TAG=$(curl -s "https://api.github.com/repos/${REPOSITORY}/releases/latest" | jq -r '.tag_name')
           fi
-          echo "tag_name=$RELEASE_TAG" >> $GITHUB_OUTPUT
+          echo "tag_name=$RELEASE_TAG" >> "$GITHUB_OUTPUT"
 
       - name: Analyze Build Assets
         uses: bakito/virustotal-action@37c98d3e05c6b9fffd2bff30a0fba2db72d3458a # V1.0.4
