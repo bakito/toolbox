@@ -1,0 +1,31 @@
+{
+  "$schema": "https://docs.renovatebot.com/renovate-schema.json",
+  "extends": [
+    "config:recommended"
+  ],
+  "customManagers": [
+    {
+      "customType": "regex",
+      "datasourceTemplate": "go",
+      "description": "this is an existing manager and should not be touched",
+      "managerFilePatterns": [
+        "^Dockerfile"
+      ],
+      "matchStrings": [
+        "..."
+      ],
+      "depNameTemplate": "foo"
+    },
+    {
+      "customType": "regex",
+      "datasourceTemplate": "go",
+      "description": "Custom description",
+      "managerFilePatterns": [
+        ".toolbox.mk"
+      ],
+      "matchStrings": [
+        "# renovate: packageName=(?<packageName>.+?)\\s+.+?_VERSION \\?= (?<currentValue>.+?)\\s"
+      ]
+    }
+  ]
+}

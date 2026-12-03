@@ -230,6 +230,16 @@ func TestMake_updateRenovateConfInternal(t *testing.T) {
 			file:     "renovate.incorrect-managers.json",
 			expected: "renovate.incorrect-managers.expected.json",
 		},
+		{
+			name:     "should remove the legacy toolbox customManager and keep extends",
+			file:     "renovate.legacy-managers.json",
+			expected: "renovate.legacy-managers.expected.json",
+		},
+		{
+			name:     "should not duplicate the preset",
+			file:     "renovate.preset-present.json",
+			expected: "renovate.legacy-managers.expected.json",
+		},
 	}
 
 	for _, tt := range tests {

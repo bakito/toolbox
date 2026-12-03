@@ -1,0 +1,21 @@
+{
+  "$schema": "https://docs.renovatebot.com/renovate-schema.json",
+  "customManagers": [
+    {
+      "customType": "regex",
+      "datasourceTemplate": "go",
+      "depNameTemplate": "foo",
+      "description": "this is an existing manager and should not be touched",
+      "managerFilePatterns": [
+        "^Dockerfile"
+      ],
+      "matchStrings": [
+        "..."
+      ]
+    }
+  ],
+  "extends": [
+    "config:recommended",
+    "customManagers:makefileVersions"
+  ]
+}

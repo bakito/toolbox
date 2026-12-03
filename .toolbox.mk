@@ -21,16 +21,16 @@ TB_SEMVER ?= $(TB_LOCALBIN)/semver
 TB_SYFT ?= $(TB_LOCALBIN)/syft
 
 ## Tool Versions
-# renovate: packageName=github.com/golangci/golangci-lint/v2
+# renovate: datasource=go depName=github.com/golangci/golangci-lint/v2
 TB_GOLANGCI_LINT_VERSION ?= v2.15.0
 TB_GOLANGCI_LINT_VERSION_NUM ?= $(call STRIP_V,$(TB_GOLANGCI_LINT_VERSION))
-# renovate: packageName=github.com/goreleaser/goreleaser/v2
+# renovate: datasource=go depName=github.com/goreleaser/goreleaser/v2
 TB_GORELEASER_VERSION ?= v2.20.2
 TB_GORELEASER_VERSION_NUM ?= $(call STRIP_V,$(TB_GORELEASER_VERSION))
-# renovate: packageName=github.com/bakito/semver
+# renovate: datasource=go depName=github.com/bakito/semver
 TB_SEMVER_VERSION ?= v1.1.13
 TB_SEMVER_VERSION_NUM ?= $(call STRIP_V,$(TB_SEMVER_VERSION))
-# renovate: packageName=github.com/anchore/syft/cmd/syft
+# renovate: datasource=go depName=github.com/anchore/syft/cmd/syft
 TB_SYFT_VERSION ?= v1.57.2
 TB_SYFT_VERSION_NUM ?= $(call STRIP_V,$(TB_SYFT_VERSION))
 
