@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"os"
+	"slices"
 
 	"github.com/bakito/toolbox/pkg/types/renovate"
 )
@@ -30,41 +31,63 @@ func updateRenovateConfInternal(renovateCfgFile string) (bool, []byte, error) {
 		return false, nil, err
 	}
 
-	cms := renovate.CustomManagers{}
-	if cm, ok := renovateCfg["customManagers"]; ok {
-		if err := covert(&cm, &cms); err != nil {
-			return false, nil, err
-		}
-
-		found := false
-		for i, manager := range cms {
-			if manager.IsToolbox() {
-				found = true
-				manager.UpdateParams()
-				cms[i] = manager
-			} else if len(manager.FileMatch) > 0 && len(manager.ManagerFilePatterns) == 0 {
-				manager.ManagerFilePatterns = manager.FileMatch
-				manager.FileMatch = nil
-				cms[i] = manager
-			}
-		}
-		if !found {
-			// add toolbox config
-			cms = append(cms, renovate.Config())
-		}
-	} else {
-		// add default config
-		cms = []renovate.CustomManager{renovate.Config()}
+	if err := removeLegacyManagers(renovateCfg); err != nil {
+		return false, nil, err
 	}
-
-	var merged []map[string]any
-	if err := covert(&cms, &merged); err != nil {
+	if err := addPreset(renovateCfg); err != nil {
 		return false, nil, err
 	}
 
-	renovateCfg["customManagers"] = merged
 	pp, err := prettyPrint(renovateCfg)
 	return true, pp, err
+}
+
+// removeLegacyManagers removes the legacy toolbox regex manager and migrates fileMatch of other managers.
+func removeLegacyManagers(renovateCfg map[string]any) error {
+	cm, ok := renovateCfg["customManagers"]
+	if !ok {
+		return nil
+	}
+	var managers []map[string]any
+	if err := covert(&cm, &managers); err != nil {
+		return err
+	}
+
+	var kept []map[string]any
+	for _, manager := range managers {
+		if renovate.IsLegacyToolboxManager(manager) {
+			continue
+		}
+		if fm, ok := manager["fileMatch"]; ok {
+			if _, ok := manager["managerFilePatterns"]; !ok {
+				manager["managerFilePatterns"] = fm
+			}
+			delete(manager, "fileMatch")
+		}
+		kept = append(kept, manager)
+	}
+
+	if len(kept) == 0 {
+		delete(renovateCfg, "customManagers")
+	} else {
+		renovateCfg["customManagers"] = kept
+	}
+	return nil
+}
+
+// addPreset adds the makefileVersions preset to extends if not yet present.
+func addPreset(renovateCfg map[string]any) error {
+	var extends []string
+	if ext, ok := renovateCfg["extends"]; ok {
+		if err := covert(&ext, &extends); err != nil {
+			return err
+		}
+	}
+	if !slices.Contains(extends, renovate.Preset) {
+		extends = append(extends, renovate.Preset)
+	}
+	renovateCfg["extends"] = extends
+	return nil
 }
 
 func covert(from, to any) error {

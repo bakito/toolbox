@@ -27,7 +27,7 @@ TB_{{.UpperName}} ?= $(TB_LOCALBIN)/{{.Name}}
 {{- range .Tools }}
 {{- if .Version }}
 {{- if $.Renovate }}
-# renovate: packageName={{.RepoURL}}
+# renovate: datasource=go depName={{.RepoURL}}
 {{- end }}
 TB_{{.UpperName}}_VERSION ?= {{.Version}}
 {{- if .VersionArg }}
