@@ -55,5 +55,6 @@ homebrew_casks:
     repository:
       owner: "bakito"
       name: "homebrew-tap"
-      # GITHUB_TOKEN of the workflow can't push to other repositories; empty falls back to the default token
-      token: '{{ envOrDefault "HOMEBREW_TAP_GITHUB_TOKEN" "" }}'
+      # the GITHUB_TOKEN of the workflow can't push to other repositories.
+      # only a plain env template is allowed for tokens, the variable must be set.
+      token: "{{ .Env.HOMEBREW_GITHUB_API_TOKEN }}"
