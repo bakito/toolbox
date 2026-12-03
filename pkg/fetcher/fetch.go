@@ -7,9 +7,9 @@ import (
 	"errors"
 	"fmt"
 	"log"
+	neturl "net/url"
 	"os"
 	"os/exec"
-	"os/user"
 	"path/filepath"
 	"runtime"
 	"slices"
@@ -86,11 +86,10 @@ func (f *fetcher) Fetch(cfgFile string, selectedTools ...string) error {
 
 	client := resty.New()
 
-	tbRel, err := github.LatestRelease(client, "bakito/toolbox", tb.GithubAPIToken, true, "")
-	if err != nil {
-		return err
-	}
-	if tbRel.TagName != version.Version {
+	// the self update check must not prevent fetching the tools (e.g. when rate limited)
+	if tbRel, err := github.LatestRelease(client, "bakito/toolbox", tb.GithubAPIToken, true, ""); err != nil {
+		log.Printf("⚠️ could not check for a new toolbox version: %v", err)
+	} else if tbRel.TagName != "" && tbRel.TagName != version.Version {
 		log.Printf("🌟 A new toolbox version is available %s (current: %s)\n", tbRel.TagName, version.Version)
 	}
 
@@ -99,7 +98,9 @@ func (f *fetcher) Fetch(cfgFile string, selectedTools ...string) error {
 			"⚠️ when using github tools, defining a github token 'GITHUB_TOKEN' or 'githubApiToken' in the config is recommended",
 		)
 	}
-	sanitizeTargetDir(tb)
+	if err := sanitizeTargetDir(tb); err != nil {
+		return err
+	}
 
 	if tb.Upx {
 		f.checkUpxAvailable()
@@ -149,14 +150,17 @@ func (f *fetcher) Fetch(cfgFile string, selectedTools ...string) error {
 	return SaveYamlFile(filepath.Join(tb.Target, toolboxVersionsFile), tb.Versions())
 }
 
-func sanitizeTargetDir(tb *types.Toolbox) {
+func sanitizeTargetDir(tb *types.Toolbox) error {
 	if tb.Target == "" {
 		tb.Target = "./tools"
 	} else if strings.HasPrefix(tb.Target, "~/") {
-		usr, _ := user.Current()
-		dir := usr.HomeDir
+		dir, err := os.UserHomeDir()
+		if err != nil {
+			return fmt.Errorf("could not resolve home dir for target %q: %w", tb.Target, err)
+		}
 		tb.Target = filepath.Join(dir, tb.Target[2:])
 	}
+	return nil
 }
 
 func (*fetcher) assureTargetDirAvailable(tb *types.Toolbox) error {
@@ -169,24 +173,30 @@ func (*fetcher) assureTargetDirAvailable(tb *types.Toolbox) error {
 		}
 
 		log.Printf("Creating target dir %q\n", tb.Target)
-		_ = os.MkdirAll(tb.Target, 0o700)
+		if err := os.MkdirAll(tb.Target, 0o700); err != nil {
+			return fmt.Errorf("could not create target dir %q: %w", tb.Target, err)
+		}
 	}
 	return nil
 }
 
+// deleteOldBinary removes executables that were renamed during a previous self update (only in the target dir itself).
 func (*fetcher) deleteOldBinary(tb *types.Toolbox) error {
-	return filepath.Walk(tb.Target, func(_ string, f os.FileInfo, _ error) error {
-		if !f.IsDir() {
-			if strings.HasPrefix(f.Name(), oldExecutablePrefix) {
-				toolPath := filepath.Join(tb.Target, f.Name())
-				if err := os.Remove(toolPath); err != nil {
-					return err
-				}
-				log.Printf("🗑️  Delete old tool %s\n", toolPath)
-			}
+	entries, err := os.ReadDir(tb.Target)
+	if err != nil {
+		return err
+	}
+	for _, e := range entries {
+		if e.IsDir() || !strings.HasPrefix(e.Name(), oldExecutablePrefix) {
+			continue
 		}
-		return nil
-	})
+		toolPath := filepath.Join(tb.Target, e.Name())
+		if err := os.Remove(toolPath); err != nil {
+			return err
+		}
+		log.Printf("🗑️  Delete old tool %s\n", toolPath)
+	}
+	return nil
 }
 
 func (f *fetcher) checkUpxAvailable() {
@@ -264,11 +274,12 @@ func (f *fetcher) handleTool(
 	return nil
 }
 
-func isNewer(toolVersion, currentVersion string) bool {
-	if !semver.IsValid(toolVersion) || !semver.IsValid(currentVersion) {
+// isNewer returns true if v is a newer semver version than other.
+func isNewer(v, other string) bool {
+	if !semver.IsValid(v) || !semver.IsValid(other) {
 		return false
 	}
-	return semver.Compare(toolVersion, currentVersion) > 0
+	return semver.Compare(v, other) > 0
 }
 
 func (f *fetcher) downloadViaGithub(tb *types.Toolbox, tool *types.Tool, ghr *types.GithubRelease, tmp string) error {
@@ -304,13 +315,21 @@ func (f *fetcher) downloadFromURL(
 ) error {
 	currentVersion := ver[tool.Name]
 	if strings.HasPrefix(tool.Version, "http") {
+		versionURL := tool.Version
 		resp, err := client.R().
 			EnableTrace().
-			Get(tool.Version)
+			Get(versionURL)
 		if err != nil {
-			return err
+			return http.CheckError(err)
 		}
-		tool.Version = string(resp.Body())
+		if resp.IsError() {
+			return fmt.Errorf("could not read version from %s: %s", versionURL, resp.Status())
+		}
+		// version files usually end with a newline
+		tool.Version = strings.TrimSpace(string(resp.Body()))
+		if tool.Version == "" {
+			return fmt.Errorf("could not read version from %s: empty response", versionURL)
+		}
 
 		if currentVersion != "" && tool.Version != currentVersion {
 			log.Printf("Latest Version: %s (current: %s)", tool.Version, currentVersion)
@@ -323,7 +342,11 @@ func (f *fetcher) downloadFromURL(
 		log.Print("✅ Skipping since already latest version\n")
 		return nil
 	}
-	return f.fetchTool(tool, tool.Name, parseTemplate(tool.DownloadURL, tool.Version), tmp, tb.Target)
+	url, err := parseTemplate(tool.DownloadURL, tool.Version)
+	if err != nil {
+		return err
+	}
+	return f.fetchTool(tool, tool.Name, url, tmp, tb.Target)
 }
 
 func findMatching(tb *types.Toolbox, toolName string, assets []types.Asset) *types.Asset {
@@ -396,17 +419,17 @@ func hasForbiddenSuffix(tb *types.Toolbox, a types.Asset) bool {
 	return false
 }
 
-func parseTemplate(templ, v string) string {
-	ut, err := template.New("url").Parse(templ)
+func parseTemplate(templ, v string) (string, error) {
+	ut, err := template.New("url").Option("missingkey=error").Parse(templ)
 	if err != nil {
-		panic(err)
+		return "", fmt.Errorf("invalid downloadURL template %q: %w", templ, err)
 	}
 
 	var b bytes.Buffer
 	if err := ut.Execute(&b, templateData(v)); err != nil {
-		panic(err)
+		return "", fmt.Errorf("invalid downloadURL template %q: %w", templ, err)
 	}
-	return b.String()
+	return b.String(), nil
 }
 
 func templateData(v string) map[string]string {
@@ -425,8 +448,7 @@ func (f *fetcher) fetchTool(tool *types.Tool, toolName, url, tmpDir, targetDir s
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		return err
 	}
-	paths := strings.Split(url, "/")
-	fileName := paths[len(paths)-1]
+	fileName := fileNameFromURL(url)
 	path := filepath.Join(dir, fileName)
 	log.Printf("📥 Downloading %s", url)
 	if err := f.downloadFile(path, url); err != nil {
@@ -453,6 +475,15 @@ func (f *fetcher) fetchTool(tool *types.Tool, toolName, url, tmpDir, targetDir s
 	}
 
 	return nil
+}
+
+// fileNameFromURL returns the last path segment of the url, ignoring query and fragment.
+func fileNameFromURL(rawURL string) string {
+	p := rawURL
+	if u, err := neturl.Parse(rawURL); err == nil && u.Path != "" {
+		p = u.Path
+	}
+	return p[strings.LastIndex(p, "/")+1:]
 }
 
 func (*fetcher) validate(targetPath, check string) error {
@@ -571,9 +602,14 @@ func (*fetcher) upxCompress(targetPath string) {
 	cmd := exec.CommandContext(context.TODO(), "upx", "-q", "-q", targetPath)
 	stdout, err := cmd.Output()
 	if err == nil {
+		// expected output: "<original size> -> <compressed size> <ratio> <format> <file>"
 		parts := strings.Fields(string(stdout))
-		size, _ := strconv.Atoi(parts[2])
-		log.Printf("\tCompressed to %s (%s)", parts[3], formatBytes(int64(size)))
+		if len(parts) > 3 {
+			size, _ := strconv.Atoi(parts[2])
+			log.Printf("\tCompressed to %s (%s)", parts[3], formatBytes(int64(size)))
+		} else {
+			log.Print("\tCompressed")
+		}
 	} else {
 		if ee, ok := errors.AsType[*exec.ExitError](err); ok && ee.ExitCode() == 2 {
 			log.Print("\tAlready Compressed")
@@ -615,9 +651,11 @@ func copyFile(sourcePath, targetPath string) error {
 func ReadToolbox(cfgFile string) (*types.Toolbox, string, error) {
 	var tbFile string
 	if cfgFile != "" {
-		if _, err := os.Stat(cfgFile); err == nil {
-			tbFile = cfgFile
+		// an explicitly defined config must exist, do not silently fall back to another config
+		if _, err := os.Stat(cfgFile); err != nil {
+			return nil, "", fmt.Errorf("could not read config %q: %w", cfgFile, err)
 		}
+		tbFile = cfgFile
 	}
 
 	if tbFile == "" {
