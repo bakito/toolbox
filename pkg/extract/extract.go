@@ -77,9 +77,12 @@ func unzipFile(file *zip.File, target string) error {
 }
 
 // sanitize archive file pathing from "G305: Zip Slip vulnerability".
+// The entry must resolve to a path inside the target dir; a plain prefix check is not sufficient,
+// as e.g. "../target-sibling/file" would pass for target "target".
 func sanitizeArchivePath(d, t string) (v string, err error) {
 	v = filepath.Join(d, t)
-	if strings.HasPrefix(v, filepath.Clean(d)) {
+	rel, err := filepath.Rel(filepath.Clean(d), v)
+	if err == nil && filepath.IsLocal(rel) {
 		return v, nil
 	}
 

@@ -88,14 +88,15 @@ func LatestRelease(
 		ghc.SetResult(ght).
 			SetError(ghErr).
 			SetHeader("Accept", "application/json")
-		resp, err := ghc.Get(latestTagURL(repo))
+		tagURL := latestTagURL(repo)
+		resp, err := ghc.Get(tagURL)
 		if err != nil {
 			return nil, http.CheckError(err)
 		}
 		if resp.IsError() {
 			return nil, fmt.Errorf(
 				"github request was not successful: %s (%d) %s",
-				url,
+				tagURL,
 				resp.StatusCode(),
 				ghErr.Message,
 			)
@@ -145,7 +146,7 @@ func Release(client *resty.Client, repo, version, token string, quiet bool) (*ty
 	handleGithubToken(ghc, token, quiet)
 
 	url := releaseURL(repo, version)
-	resp, err := ghc.Get(releaseURL(repo, version))
+	resp, err := ghc.Get(url)
 	if err != nil {
 		return nil, http.CheckError(err)
 	}
@@ -156,9 +157,18 @@ func Release(client *resty.Client, repo, version, token string, quiet bool) (*ty
 	if ghr.TagName == "" {
 		ght := &types.GithubTags{}
 		ghc.SetResult(ght)
-		_, err := ghc.Get(latestTagURL(repo))
+		tagURL := latestTagURL(repo)
+		resp, err := ghc.Get(tagURL)
 		if err != nil {
 			return nil, http.CheckError(err)
+		}
+		if resp.IsError() {
+			return nil, fmt.Errorf(
+				"github request was not successful: %s (%d) %s",
+				tagURL,
+				resp.StatusCode(),
+				ghErr.Message,
+			)
 		}
 
 		if latest := ght.GetLatest(nil); latest != nil {

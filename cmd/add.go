@@ -83,8 +83,12 @@ var addCmd = &cobra.Command{
 			}
 		} else {
 			log.Printf("↘️ Adding tool %s\n", args[0])
+			if toolbox.Tools == nil {
+				toolbox.Tools = map[string]*types.Tool{}
+			}
 			toolbox.Tools[args[0]] = &types.Tool{
 				Github:      github,
+				Google:      google,
 				DownloadURL: downloadURL,
 				Version:     version,
 				Additional:  additional,
