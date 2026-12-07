@@ -68,6 +68,7 @@ type Fetcher interface {
 type fetcher struct {
 	executablePath string
 	upx            bool
+	githubToken    string
 	grabClient     *grab.Client
 }
 
@@ -84,18 +85,24 @@ func (f *fetcher) Fetch(cfgFile string, selectedTools ...string) error {
 		return err
 	}
 
+	f.githubToken, err = resolveGithubToken(tb)
+	if err != nil {
+		return err
+	}
+
 	client := resty.New()
 
 	// the self update check must not prevent fetching the tools (e.g. when rate limited)
-	if tbRel, err := github.LatestRelease(client, "bakito/toolbox", tb.GithubAPIToken, true, ""); err != nil {
+	if tbRel, err := github.LatestRelease(client, "bakito/toolbox", f.githubToken, true, ""); err != nil {
 		log.Printf("⚠️ could not check for a new toolbox version: %v", err)
 	} else if tbRel.TagName != "" && tbRel.TagName != version.Version {
 		log.Printf("🌟 A new toolbox version is available %s (current: %s)\n", tbRel.TagName, version.Version)
 	}
 
-	if tb.HasGithubTools() && !github.TokenSet(tb.GithubAPIToken) {
+	if tb.HasGithubTools() && !github.TokenSet(f.githubToken) {
 		log.Print(
-			"⚠️ when using github tools, defining a github token 'GITHUB_TOKEN' or 'githubApiToken' in the config is recommended",
+			"⚠️ when using github tools, defining a github token in '~/" + github.TokenFile +
+				"' or env variable '" + github.EnvGithubToken + "' is recommended",
 		)
 	}
 	if err := sanitizeTargetDir(tb); err != nil {
@@ -148,6 +155,31 @@ func (f *fetcher) Fetch(cfgFile string, selectedTools ...string) error {
 
 	// save versions
 	return SaveYamlFile(filepath.Join(tb.Target, toolboxVersionsFile), tb.Versions())
+}
+
+// resolveGithubToken returns the token of the token file or the deprecated config field.
+// If empty, the github client falls back to the env variable.
+// The token of the file must not be stored in the toolbox struct, as it would be exposed when the config is saved.
+func resolveGithubToken(tb *types.Toolbox) (string, error) {
+	configToken := strings.TrimSpace(tb.GithubAPIToken)
+	if configToken != "" {
+		log.Printf("⚠️ 'githubApiToken' in the config is deprecated, move the token to '~/%s'", github.TokenFile)
+	}
+
+	path, err := github.TokenFilePath()
+	if err != nil {
+		// the token file is optional, fetching must also work without a home dir
+		log.Printf("⚠️ %v", err)
+	} else {
+		token, err := github.ReadTokenFile(path)
+		if err != nil {
+			return "", err
+		}
+		if token != "" {
+			return token, nil
+		}
+	}
+	return configToken, nil
 }
 
 func sanitizeTargetDir(tb *types.Toolbox) error {
@@ -234,9 +266,9 @@ func (f *fetcher) handleTool(
 	currentVersion := ver[tool.Name]
 	if tool.Github != "" {
 		if configVersion == "" {
-			ghr, err = github.LatestRelease(client, tool.Github, tb.GithubAPIToken, false, tool.ReleasePattern)
+			ghr, err = github.LatestRelease(client, tool.Github, f.githubToken, false, tool.ReleasePattern)
 		} else {
-			ghr, err = github.Release(client, tool.Github, configVersion, tb.GithubAPIToken, false)
+			ghr, err = github.Release(client, tool.Github, configVersion, f.githubToken, false)
 		}
 		if err != nil {
 			return err
