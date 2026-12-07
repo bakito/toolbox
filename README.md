@@ -99,15 +99,26 @@ tools:
     releasePattern: ^v1\. # optional: only versions matching this regex are considered as latest (non semver versions are always ignored)
 target: /home/xyz/bin
 upx: false # if enabled and upx is installed, the tools will be upx compressed.
-githubApiToken: <your-github-token> # optional: if defined it will be used instead of env var GITHUB_TOKEN
 ```
 
 ## GitHub Authentication
 
 When fetching tools from GitHub, it is recommended to use a GitHub API token to avoid rate limiting.
-You can provide the token in two ways:
-1. Environment variable `GITHUB_TOKEN`
-2. Configuration field `githubApiToken` (takes precedence over the environment variable)
+`toolbox fetch` uses the first token found in:
+
+1. The token file `~/.config/toolbox/github-token`, containing only the token
+2. The configuration field `githubApiToken` (**deprecated**, move the token to the token file)
+3. The environment variable `GITHUB_TOKEN`
+
+Create the token file so that only your user can read it:
+
+```sh
+mkdir -p ~/.config/toolbox
+(umask 077 && cat > ~/.config/toolbox/github-token) # paste the token, then press Enter and Ctrl-D
+chmod 600 ~/.config/toolbox/github-token
+```
+
+If you sync or publish `~/.config` (e.g. in a dotfiles repository), make sure to exclude this file.
 
 ## Generate Makefile go tool install tasks
 

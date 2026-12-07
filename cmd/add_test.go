@@ -3,11 +3,13 @@ package cmd
 import (
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/spf13/pflag"
 
 	"github.com/bakito/toolbox/pkg/fetcher"
+	"github.com/bakito/toolbox/pkg/github"
 	"github.com/bakito/toolbox/pkg/types"
 )
 
@@ -96,6 +98,30 @@ func TestAdd(t *testing.T) {
 		}
 		if tool.Version != "v1.0.0" || len(tool.Additional) != 1 {
 			t.Errorf("version and additional must be kept when not defined, got %+v", tool)
+		}
+	})
+
+	t.Run("token file is not written to the config", func(t *testing.T) {
+		home := t.TempDir()
+		t.Setenv("HOME", home)
+		t.Setenv("USERPROFILE", home)
+		path := filepath.Join(home, github.TokenFile)
+		if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(path, []byte("from-file"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		cfg := writeConfig(t, "tools: {}\n")
+		if err := runAdd(t, "gh", "-c", cfg, "--github", "cli/cli"); err != nil {
+			t.Fatal(err)
+		}
+		b, err := os.ReadFile(cfg)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if strings.Contains(string(b), "from-file") || strings.Contains(string(b), "githubApiToken") {
+			t.Errorf("token must not be saved in the config:\n%s", b)
 		}
 	})
 
