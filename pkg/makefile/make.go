@@ -26,7 +26,7 @@ var (
 func Generate(
 	client *resty.Client,
 	makefile string,
-	renovate, toolchain bool,
+	renovate, renovateComments, toolchain bool,
 	goVersion, toolsFile string,
 	tools ...string,
 ) error {
@@ -35,13 +35,13 @@ func Generate(
 	}
 
 	argTools, toolData := mergeWithToolsGo(toolsFile, unique(tools))
-	return generateForTools(client, makefile, renovate, toolchain, goVersion, argTools, toolData)
+	return generateForTools(client, makefile, renovate, renovateComments, toolchain, goVersion, argTools, toolData)
 }
 
 func generateForTools(
 	client *resty.Client,
 	makefile string,
-	renovate, toolchain bool,
+	renovate, renovateComments, toolchain bool,
 	goVersion string,
 	argTools []string,
 	toolDataList []toolData,
@@ -75,7 +75,7 @@ func generateForTools(
 		"Tools":           toolDataList,
 		"WithVersions":    withVersions,
 		"WithVersionArgs": withVersionArgs,
-		"Renovate":        renovate,
+		"Renovate":        renovate || renovateComments,
 		"Toolchain":       toolchain,
 		"GoVersion":       goVersion,
 	})

@@ -14,9 +14,10 @@ const (
 )
 
 var (
-	toolsGo   string
-	renovate  bool
-	toolchain string
+	toolsGo          string
+	renovate         bool
+	renovateComments bool
+	toolchain        string
 	// makefileCmd represents the makefile command.
 	makefileCmd = &cobra.Command{
 		Use:   "makefile [tools]",
@@ -31,7 +32,15 @@ var (
 			if goVersion == "go.mod" {
 				goVersion = ""
 			}
-			return makefile.Generate(client, mf, renovate, cmd.Flags().Changed(flagToolchain), goVersion, toolsGo, args...)
+			return makefile.Generate(
+				client,
+				mf,
+				renovate,
+				renovateComments,
+				cmd.Flags().Changed(flagToolchain),
+				goVersion,
+				toolsGo,
+				args...)
 		},
 	}
 )
@@ -44,7 +53,10 @@ func init() {
 		StringVar(&toolsGo, flagToolsGo, "tools.go", "The tools.go file to check for tools dependencies")
 	makefileCmd.Flags().
 		BoolVar(&renovate, "renovate", false, "If enabled, renovate config is added to the Makefile "+
-			"(renovate.json file, if existing)")
+			"(renovate.json file is modified, if existing)")
+	makefileCmd.Flags().
+		BoolVar(&renovateComments, "renovate-comments", false, "If enabled, renovate comments are added to the Makefile "+
+			"(renovate.json file is skipped, if existing)")
 	makefileCmd.Flags().
 		StringVar(&toolchain, flagToolchain, "", "If set, use the specified Go version (numeric semver, e.g. 1.27.3); "+
 			"a bare flag reads the version from go.mod")

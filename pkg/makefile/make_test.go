@@ -23,15 +23,16 @@ func TestMake_Generate(t *testing.T) {
 	defer func() { getRelease = originalGetRelease }()
 
 	tests := []struct {
-		name            string
-		setup           func(t *testing.T, tempDir string) (string, string) // returns makeFilePath, includeFilePath
-		renovate        bool
-		toolchain       bool
-		goVersion       string
-		toolsGo         string
-		args            []string
-		expectedMake    string
-		expectedInclude string
+		name             string
+		setup            func(t *testing.T, tempDir string) (string, string) // returns makeFilePath, includeFilePath
+		renovate         bool
+		renovateComments bool
+		toolchain        bool
+		goVersion        string
+		toolsGo          string
+		args             []string
+		expectedMake     string
+		expectedInclude  string
 	}{
 		{
 			name: "should generateForTools a correct output",
@@ -84,6 +85,22 @@ func TestMake_Generate(t *testing.T) {
 				return copyFile(t, "Makefile.content", tempDir), filepath.Join(tempDir, includeFileName)
 			},
 			renovate: true,
+			args: []string{
+				"sigs.k8s.io/controller-tools/cmd/controller-gen@github.com/kubernetes-sigs/controller-tools",
+				"github.com/golangci/golangci-lint/v2/cmd/golangci-lint",
+				"github.com/bakito/semver",
+				"github.com/bakito/toolbox",
+			},
+			expectedMake:    "Makefile.content.expected",
+			expectedInclude: ".toolbox.mk.renovate.expected",
+		},
+		{
+			name: "should generateForTools a correct output with renovate comments enabled",
+			setup: func(t *testing.T, tempDir string) (string, string) {
+				t.Helper()
+				return copyFile(t, "Makefile.content", tempDir), filepath.Join(tempDir, includeFileName)
+			},
+			renovateComments: true,
 			args: []string{
 				"sigs.k8s.io/controller-tools/cmd/controller-gen@github.com/kubernetes-sigs/controller-tools",
 				"github.com/golangci/golangci-lint/v2/cmd/golangci-lint",
@@ -149,7 +166,15 @@ func TestMake_Generate(t *testing.T) {
 			runTempDir := filepath.Join(tempDir, tt.name)
 			_ = os.MkdirAll(runTempDir, 0o755)
 			makeFilePath, includeFilePath := tt.setup(t, runTempDir)
-			err := Generate(resty.New(), makeFilePath, tt.renovate, tt.toolchain, tt.goVersion, tt.toolsGo, tt.args...)
+			err := Generate(
+				resty.New(),
+				makeFilePath,
+				tt.renovate,
+				tt.renovateComments,
+				tt.toolchain,
+				tt.goVersion,
+				tt.toolsGo,
+				tt.args...)
 			if err != nil {
 				t.Fatalf("Generate() error = %v", err)
 			}
@@ -177,7 +202,7 @@ func TestMake_GenerateInvalidGoVersion(t *testing.T) {
 	} {
 		t.Run(v, func(t *testing.T) {
 			makeFilePath := copyFile(t, "Makefile.content", t.TempDir())
-			err := Generate(resty.New(), makeFilePath, false, true, v, "", "")
+			err := Generate(resty.New(), makeFilePath, false, false, true, v, "", "")
 			if err == nil {
 				t.Fatalf("Generate() error = nil for %q, want invalid Go version error", v)
 			}
@@ -196,12 +221,78 @@ func TestMake_generateForTools(t *testing.T) {
 		dataForTool(true, "github.com/bakito/semver"),
 		dataForTool(true, "github.com/bakito/toolbox"),
 	}
-	err := generateForTools(resty.New(), makeFilePath, false, false, "", nil, td)
+	err := generateForTools(resty.New(), makeFilePath, false, false, false, "", nil, td)
 	if err != nil {
 		t.Fatalf("generateForTools() error = %v", err)
 	}
 	assertEqualFiles(t, makeFilePath, filepath.Join(testDataDir, "Makefile.content.expected"))
 	assertEqualFiles(t, includeFilePath, filepath.Join(testDataDir, ".toolbox.mk.tools.go.expected"))
+}
+
+func TestMake_GenerateRenovateJSON(t *testing.T) {
+	originalGetRelease := getRelease
+	getRelease = func(_ *resty.Client, _, _ string, _ bool, _ string) (*types.GithubRelease, error) {
+		return &types.GithubRelease{TagName: "v0.2.1"}, nil
+	}
+	defer func() { getRelease = originalGetRelease }()
+
+	tests := []struct {
+		name             string
+		renovate         bool
+		renovateComments bool
+		expectedRenovate string
+	}{
+		{
+			name:             "renovate modifies renovate.json",
+			renovate:         true,
+			expectedRenovate: "renovate.no-managers.expected.json",
+		},
+		{
+			name:             "renovate comments keep renovate.json untouched",
+			renovateComments: true,
+			expectedRenovate: "renovate.no-managers.json",
+		},
+		{
+			name:             "renovate and renovate comments modify renovate.json",
+			renovate:         true,
+			renovateComments: true,
+			expectedRenovate: "renovate.no-managers.expected.json",
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			tempDir := t.TempDir()
+			makeFilePath := copyFile(t, "Makefile.content", tempDir)
+			renovateFile := copyFile(t, "renovate.no-managers.json", tempDir)
+			if err := os.Rename(renovateFile, filepath.Join(tempDir, renovateJSON)); err != nil {
+				t.Fatalf("failed to rename renovate file: %v", err)
+			}
+			expectedRenovate, err := filepath.Abs(filepath.Join(testDataDir, tt.expectedRenovate))
+			if err != nil {
+				t.Fatal(err)
+			}
+			expectedInclude, err := filepath.Abs(filepath.Join(testDataDir, ".toolbox.mk.renovate.expected"))
+			if err != nil {
+				t.Fatal(err)
+			}
+
+			t.Chdir(tempDir)
+
+			err = Generate(resty.New(), makeFilePath, tt.renovate, tt.renovateComments, false, "", "",
+				"sigs.k8s.io/controller-tools/cmd/controller-gen@github.com/kubernetes-sigs/controller-tools",
+				"github.com/golangci/golangci-lint/v2/cmd/golangci-lint",
+				"github.com/bakito/semver",
+				"github.com/bakito/toolbox",
+			)
+			if err != nil {
+				t.Fatalf("Generate() error = %v", err)
+			}
+
+			assertEqualFiles(t, filepath.Join(tempDir, renovateJSON), expectedRenovate)
+			assertEqualFiles(t, filepath.Join(tempDir, includeFileName), expectedInclude)
+		})
+	}
 }
 
 func TestMake_updateRenovateConfInternal(t *testing.T) {
