@@ -26,7 +26,7 @@ TB_{{.UpperName}} ?= $(TB_LOCALBIN)/{{.Name}}
 ## Tool Versions
 {{- range .Tools }}
 {{- if .Version }}
-{{- if $.Renovate }}
+{{- if or $.Renovate $.RenovateComments }}
 # renovate: datasource=go depName={{.RepoURL}}
 {{- end }}
 TB_{{.UpperName}}_VERSION ?= {{.Version}}
@@ -55,6 +55,6 @@ tb.reset:
 ## Update Tools
 .PHONY: tb.update
 tb.update: tb.reset
-	toolbox makefile {{ if $.Renovate }}--renovate {{ end }}{{ if $.Toolchain }}--toolchain{{ if $.GoVersion }}={{ $.GoVersion }}{{ end }} {{ end }}-f $(TB_LOCALDIR)/Makefile{{- range .Tools }}{{- if not .FromToolsGo }} \
+	toolbox makefile {{ if $.Renovate }}--renovate {{ end }}{{ if $.RenovateComments }}--renovate-comments {{ end }}{{ if $.Toolchain }}--toolchain{{ if $.GoVersion }}={{ $.GoVersion }}{{ end }} {{ end }}-f $(TB_LOCALDIR)/Makefile{{- range .Tools }}{{- if not .FromToolsGo }} \
 		{{.Tool}}{{ if .VersionArg }}?{{ .VersionArg }}{{ end }}{{- end }}
 {{- end }}

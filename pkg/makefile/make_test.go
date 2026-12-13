@@ -108,7 +108,58 @@ func TestMake_Generate(t *testing.T) {
 				"github.com/bakito/toolbox",
 			},
 			expectedMake:    "Makefile.content.expected",
-			expectedInclude: ".toolbox.mk.renovate.expected",
+			expectedInclude: ".toolbox.mk.renovate-comments.expected",
+		},
+		{
+			name: "should generateForTools a correct output with renovate and renovate comments enabled",
+			setup: func(t *testing.T, tempDir string) (string, string) {
+				t.Helper()
+				return copyFile(t, "Makefile.content", tempDir), filepath.Join(tempDir, includeFileName)
+			},
+			renovate:         true,
+			renovateComments: true,
+			args: []string{
+				"sigs.k8s.io/controller-tools/cmd/controller-gen@github.com/kubernetes-sigs/controller-tools",
+				"github.com/golangci/golangci-lint/v2/cmd/golangci-lint",
+				"github.com/bakito/semver",
+				"github.com/bakito/toolbox",
+			},
+			expectedMake:    "Makefile.content.expected",
+			expectedInclude: ".toolbox.mk.renovate-both.expected",
+		},
+		{
+			name: "should generateForTools a correct output with renovate comments and toolchain enabled",
+			setup: func(t *testing.T, tempDir string) (string, string) {
+				t.Helper()
+				return copyFile(t, "Makefile.content", tempDir), filepath.Join(tempDir, includeFileName)
+			},
+			renovateComments: true,
+			toolchain:        true,
+			args: []string{
+				"sigs.k8s.io/controller-tools/cmd/controller-gen@github.com/kubernetes-sigs/controller-tools",
+				"github.com/golangci/golangci-lint/v2/cmd/golangci-lint",
+				"github.com/bakito/semver",
+				"github.com/bakito/toolbox",
+			},
+			expectedMake:    "Makefile.content.expected",
+			expectedInclude: ".toolbox.mk.renovate-comments-toolchain.expected",
+		},
+		{
+			name: "should generateForTools a correct output with renovate comments and versioned tool",
+			setup: func(t *testing.T, tempDir string) (string, string) {
+				t.Helper()
+				return copyFile(t, "Makefile.content", tempDir), filepath.Join(tempDir, includeFileName)
+			},
+			renovateComments: true,
+			args: []string{
+				"sigs.k8s.io/controller-tools/cmd/controller-gen@github.com/kubernetes-sigs/controller-tools",
+				"github.com/golangci/golangci-lint/v2/cmd/golangci-lint?--version",
+				"github.com/bakito/semver",
+				"github.com/bakito/toolbox",
+				"go.uber.org/mock/mockgen@github.com/uber-go/mock?--version",
+			},
+			expectedMake:    "Makefile.content.expected",
+			expectedInclude: ".toolbox.mk.renovate-comments-version.expected",
 		},
 		{
 			name: "should generateForTools a correct output with toolchain enabled",
@@ -241,22 +292,26 @@ func TestMake_GenerateRenovateJSON(t *testing.T) {
 		renovate         bool
 		renovateComments bool
 		expectedRenovate string
+		expectedInclude  string
 	}{
 		{
 			name:             "renovate modifies renovate.json",
 			renovate:         true,
 			expectedRenovate: "renovate.no-managers.expected.json",
+			expectedInclude:  ".toolbox.mk.renovate.expected",
 		},
 		{
 			name:             "renovate comments keep renovate.json untouched",
 			renovateComments: true,
 			expectedRenovate: "renovate.no-managers.json",
+			expectedInclude:  ".toolbox.mk.renovate-comments.expected",
 		},
 		{
 			name:             "renovate and renovate comments modify renovate.json",
 			renovate:         true,
 			renovateComments: true,
 			expectedRenovate: "renovate.no-managers.expected.json",
+			expectedInclude:  ".toolbox.mk.renovate-both.expected",
 		},
 	}
 
@@ -272,7 +327,7 @@ func TestMake_GenerateRenovateJSON(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			expectedInclude, err := filepath.Abs(filepath.Join(testDataDir, ".toolbox.mk.renovate.expected"))
+			expectedInclude, err := filepath.Abs(filepath.Join(testDataDir, tt.expectedInclude))
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -292,6 +347,38 @@ func TestMake_GenerateRenovateJSON(t *testing.T) {
 			assertEqualFiles(t, filepath.Join(tempDir, renovateJSON), expectedRenovate)
 			assertEqualFiles(t, filepath.Join(tempDir, includeFileName), expectedInclude)
 		})
+	}
+}
+
+func TestMake_GenerateRenovateCommentsWithoutRenovateJSON(t *testing.T) {
+	originalGetRelease := getRelease
+	getRelease = func(_ *resty.Client, _, _ string, _ bool, _ string) (*types.GithubRelease, error) {
+		return &types.GithubRelease{TagName: "v0.2.1"}, nil
+	}
+	defer func() { getRelease = originalGetRelease }()
+
+	tempDir := t.TempDir()
+	makeFilePath := copyFile(t, "Makefile.content", tempDir)
+	expectedInclude, err := filepath.Abs(filepath.Join(testDataDir, ".toolbox.mk.renovate-comments.expected"))
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	t.Chdir(tempDir)
+
+	err = Generate(resty.New(), makeFilePath, false, true, false, "", "",
+		"sigs.k8s.io/controller-tools/cmd/controller-gen@github.com/kubernetes-sigs/controller-tools",
+		"github.com/golangci/golangci-lint/v2/cmd/golangci-lint",
+		"github.com/bakito/semver",
+		"github.com/bakito/toolbox",
+	)
+	if err != nil {
+		t.Fatalf("Generate() error = %v", err)
+	}
+
+	assertEqualFiles(t, filepath.Join(tempDir, includeFileName), expectedInclude)
+	if _, err := os.Stat(filepath.Join(tempDir, renovateJSON)); !os.IsNotExist(err) {
+		t.Errorf("%s must not be created with renovate comments only, stat error = %v", renovateJSON, err)
 	}
 }
 
