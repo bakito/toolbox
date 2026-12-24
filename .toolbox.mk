@@ -25,7 +25,7 @@ TB_SYFT ?= $(TB_LOCALBIN)/syft
 TB_GOLANGCI_LINT_VERSION ?= v2.16.0
 TB_GOLANGCI_LINT_VERSION_NUM ?= $(call STRIP_V,$(TB_GOLANGCI_LINT_VERSION))
 # renovate: datasource=go depName=github.com/goreleaser/goreleaser/v2
-TB_GORELEASER_VERSION ?= v2.20.5
+TB_GORELEASER_VERSION ?= v2.20.6
 TB_GORELEASER_VERSION_NUM ?= $(call STRIP_V,$(TB_GORELEASER_VERSION))
 # renovate: datasource=go depName=github.com/bakito/semver
 TB_SEMVER_VERSION ?= v1.1.13
