@@ -9,7 +9,7 @@ require (
 	github.com/spf13/cobra v1.10.2
 	github.com/spf13/pflag v1.1.0
 	github.com/xi2/xz v0.0.0-20171230120015-48954b6210f8
-	golang.org/x/mod v0.43.0
+	golang.org/x/mod v0.44.0
 	gopkg.in/yaml.v3 v3.0.1
 )
 
