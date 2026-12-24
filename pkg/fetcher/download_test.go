@@ -61,6 +61,7 @@ func tarGz(t *testing.T, files map[string][]byte) []byte {
 
 type testServer struct {
 	*httptest.Server
+
 	files    map[string][]byte
 	requests []string
 }
