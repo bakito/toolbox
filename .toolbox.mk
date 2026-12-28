@@ -64,7 +64,7 @@ tb.reset:
 ## Update Tools
 .PHONY: tb.update
 tb.update: tb.reset
-	toolbox makefile --renovate --toolchain=1.27.3 -f $(TB_LOCALDIR)/Makefile \
+	toolbox makefile --renovate-comments --toolchain=1.27.3 -f $(TB_LOCALDIR)/Makefile \
 		github.com/golangci/golangci-lint/v2/cmd/golangci-lint?--version \
 		github.com/goreleaser/goreleaser/v2?--version \
 		github.com/bakito/semver?-version \
